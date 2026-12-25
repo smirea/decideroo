@@ -59,8 +59,8 @@ export function useGameServer(enabled = true) {
 		[enabled],
 	);
 
-	const sendAction = useCallback(
-		async (action: GameAction): Promise<GamePlayer | null> => {
+	const postAction = useCallback(
+		async (action: GameAction): Promise<GameResponse | null> => {
 			if (!enabled) return null;
 
 			try {
@@ -72,7 +72,7 @@ export function useGameServer(enabled = true) {
 				const payload = (await response.json()) as GameResponse;
 
 				setGame(payload.game);
-				return payload.player;
+				return payload;
 			} catch {
 				return null;
 			}
@@ -80,23 +80,15 @@ export function useGameServer(enabled = true) {
 		[enabled],
 	);
 
-	const restartGame = useCallback(async (): Promise<GameState | null> => {
-		if (!enabled) return null;
+	const sendAction = useCallback(
+		async (action: GameAction): Promise<GamePlayer | null> => (await postAction(action))?.player ?? null,
+		[postAction],
+	);
 
-		try {
-			const response = await fetch(gameUrl, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ type: 'restart' } satisfies GameAction),
-			});
-			const payload = (await response.json()) as GameResponse;
-
-			setGame(payload.game);
-			return payload.game;
-		} catch {
-			return null;
-		}
-	}, [enabled]);
+	const restartGame = useCallback(
+		async (): Promise<GameState | null> => (await postAction({ type: 'restart' }))?.game ?? null,
+		[postAction],
+	);
 
 	return { game, reloadGame, reloadPlayer, restartGame, sendAction };
 }
