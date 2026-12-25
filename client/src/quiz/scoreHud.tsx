@@ -38,12 +38,12 @@ export function scoreDeltasBetween(previousScores: OptionPoints, nextScores: Opt
 	}, []);
 }
 
-export function ScoreChips({ scores }: { scores: OptionPoints }) {
+export function ScoreChips({ scores, compact }: { scores: OptionPoints; compact?: boolean }) {
 	return (
-		<div className='grid grid-cols-2 gap-2'>
+		<div className='grid shrink-0 grid-cols-2 gap-2'>
 			{decidingOptions.map(option => (
 				<div
-					className='rounded-lg border-2 border-neutral-950 px-3 py-2 text-neutral-950 shadow-[3px_3px_0_#171717]'
+					className={`rounded-lg border-2 border-neutral-950 text-neutral-950 shadow-[3px_3px_0_#171717] ${compact ? 'p-2' : 'px-3 py-2'}`}
 					key={option.name}
 					style={{ backgroundColor: option.color }}
 				>

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { decidingOptions } from '../../../shared/constants.ts';
 import { Button } from '../components/Button.tsx';
+import { randomItem, shuffle } from '../utils/utils.ts';
 import { emptyOptionPoints, quizScreen, type OptionPoints, type QuizScreenProps } from './quizScreen.tsx';
 
 type TwentyFortyEightScreenConfig = {
@@ -71,23 +72,6 @@ const mergeScaleTransition = {
 	times: [0, 0.58, 1],
 };
 
-function randomItem<T>(items: readonly T[]) {
-	return items[Math.floor(Math.random() * items.length)] ?? items[0];
-}
-
-function shuffled<T>(items: readonly T[]) {
-	const next = items.slice();
-
-	for (let index = next.length - 1; index > 0; index -= 1) {
-		const swapIndex = Math.floor(Math.random() * (index + 1));
-		const item = next[index];
-		next[index] = next[swapIndex];
-		next[swapIndex] = item;
-	}
-
-	return next;
-}
-
 function boardIndex(row: number, col: number) {
 	return row * boardSize + col;
 }
@@ -154,11 +138,11 @@ function spawnTile(board: Board, nextTileId: number) {
 }
 
 function createInitialGame(): GameState {
-	const seeded = placeValues(emptyBoard(), 1, shuffled(initialValues));
+	const seeded = placeValues(emptyBoard(), 1, shuffle(initialValues));
 
 	return {
 		board: seeded.board,
-		colorOptionNames: shuffled(decidingOptions.map(option => option.name)),
+		colorOptionNames: shuffle(decidingOptions.map(option => option.name)),
 		done: false,
 		endReason: null,
 		moves: 0,
@@ -491,10 +475,6 @@ export default function TwentyFortyEightScreen({ submit }: QuizScreenProps<Twent
 		},
 		[finishMove],
 	);
-
-	useEffect(() => {
-		gameRef.current = game;
-	}, [game]);
 
 	useEffect(() => {
 		if (!invalidMoveId) return;

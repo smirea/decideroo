@@ -28,10 +28,6 @@ function diceLabel(result: DiceResult) {
 	return `${result.points}`;
 }
 
-function vectorLength(vector: CANNON.Vec3) {
-	return Math.hypot(vector.x, vector.y, vector.z);
-}
-
 function hexToRgb(hex: string) {
 	const cleanHex = hex.replace('#', '');
 	const value = Number.parseInt(cleanHex.length === 3 ? cleanHex.replace(/./g, item => item + item) : cleanHex, 16);
@@ -248,12 +244,11 @@ function createD24Geometry() {
 		const a = vertices[first];
 		const b = vertices[second];
 		const c = vertices[third];
-		const center = new THREE.Vector3().addVectors(a, b).add(c).divideScalar(3);
 		const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
 		let face = [first, second, third];
 		let renderVertices = [a, b, c];
 
-		if (normal.dot(center) < 0) {
+		if (normal.dot(faceCenters[index]) < 0) {
 			normal.negate();
 			face = [face[0], face[2], face[1]];
 			renderVertices = [a, c, b];
@@ -489,8 +484,7 @@ function D24Die({ rollNonce, onSettled }: { rollNonce: number; onSettled: (resul
 				world.step(1 / 60, delta, 4);
 
 				const elapsed = now - roll.startedAt;
-				const slowEnough =
-					elapsed > 2300 && vectorLength(body.velocity) < 0.16 && vectorLength(body.angularVelocity) < 0.2;
+				const slowEnough = elapsed > 2300 && body.velocity.length() < 0.16 && body.angularVelocity.length() < 0.2;
 
 				if (slowEnough || elapsed > 5800) {
 					roll.active = false;

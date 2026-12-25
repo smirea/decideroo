@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button } from '../components/Button.tsx';
 import { decidingOptions } from '../../../shared/constants.ts';
+import { clamp, randomItem, shuffle } from '../utils/utils.ts';
 import { emptyOptionPoints, quizScreen, type OptionPoints, type QuizScreenProps } from './quizScreen.tsx';
 import { OptionScoreDisplays, ScoreChips, scoreDeltasBetween, useAnimatedScores } from './scoreHud.tsx';
 
@@ -121,27 +122,8 @@ const sliderControls: readonly SliderControl[] = [
 const panicButton: ButtonControl = { id: 'panic-button', label: 'PANIC' };
 const handCrank: CrankControl = { id: 'hand-crank', label: 'CRANK', initial: 0 };
 
-function clamp(value: number, min: number, max: number) {
-	return Math.max(min, Math.min(max, value));
-}
-
 function modulo(value: number, size: number) {
 	return ((value % size) + size) % size;
-}
-
-function randomItem<T>(items: readonly T[]) {
-	return items[Math.floor(Math.random() * items.length)] ?? items[0];
-}
-
-function shuffle<T>(items: readonly T[]) {
-	const next = [...items];
-	for (let index = next.length - 1; index > 0; index--) {
-		const swapIndex = Math.floor(Math.random() * (index + 1));
-		const item = next[index];
-		next[index] = next[swapIndex] as T;
-		next[swapIndex] = item as T;
-	}
-	return next;
 }
 
 function repeatToLength<T>(items: readonly T[], length: number) {
@@ -471,35 +453,16 @@ function DialOptionPips({
 	);
 }
 
-function Knob({
-	control,
-	onChange,
-	optionPips,
-	value,
-}: {
-	control: KnobControl;
-	onChange: (value: number) => void;
-	optionPips?: string[];
-	value: number;
-}) {
+// Turns pointer movement around an element's centre into whole ticks of `stepRadians`.
+function useRotaryDrag(stepRadians: number, onTicks: (ticks: number) => void) {
 	const [dragging, setDragging] = useState(false);
-	const dragRef = useRef<{
-		centerX: number;
-		centerY: number;
-		lastAngle: number;
-		remainder: number;
-		value: number;
-	} | null>(null);
+	const dragRef = useRef<{ centerX: number; centerY: number; lastAngle: number; remainder: number } | null>(null);
 	const dragCleanupRef = useRef<(() => void) | null>(null);
-	const onChangeRef = useRef(onChange);
-	const valueRef = useRef(value);
-	const percent = (value - control.min) / Math.max(1, control.max - control.min);
-	const angle = -135 + percent * 270;
+	const onTicksRef = useRef(onTicks);
 
 	useEffect(() => {
-		onChangeRef.current = onChange;
-		valueRef.current = value;
-	}, [onChange, value]);
+		onTicksRef.current = onTicks;
+	}, [onTicks]);
 
 	useEffect(() => () => dragCleanupRef.current?.(), []);
 
@@ -511,18 +474,10 @@ function Knob({
 
 		const nextAngle = angleFromCenter(drag.centerX, drag.centerY, event.clientX, event.clientY);
 		const nextRemainder = drag.remainder + normalizeAngleDelta(nextAngle - drag.lastAngle);
-		const stepRadians = (Math.PI * 1.5) / Math.max(1, control.max - control.min);
 		const ticks = nextRemainder > 0 ? Math.floor(nextRemainder / stepRadians) : Math.ceil(nextRemainder / stepRadians);
 		drag.lastAngle = nextAngle;
 		drag.remainder = nextRemainder - ticks * stepRadians;
-
-		if (ticks === 0) return;
-
-		const nextValue = clamp(drag.value + ticks, control.min, control.max);
-		if (nextValue === drag.value) return;
-
-		drag.value = nextValue;
-		onChangeRef.current(nextValue);
+		if (ticks !== 0) onTicksRef.current(ticks);
 	}
 
 	function finishDrag() {
@@ -531,11 +486,11 @@ function Knob({
 		setDragging(false);
 	}
 
-	function startDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+	function startDrag(event: ReactPointerEvent, dial: Element) {
 		event.preventDefault();
 		dragCleanupRef.current?.();
 
-		const rect = event.currentTarget.getBoundingClientRect();
+		const rect = dial.getBoundingClientRect();
 		const centerX = rect.left + rect.width / 2;
 		const centerY = rect.top + rect.height / 2;
 		dragRef.current = {
@@ -543,7 +498,6 @@ function Knob({
 			centerY,
 			lastAngle: angleFromCenter(centerX, centerY, event.clientX, event.clientY),
 			remainder: 0,
-			value: valueRef.current,
 		};
 		setDragging(true);
 
@@ -553,6 +507,31 @@ function Knob({
 			finishDrag();
 		};
 	}
+
+	return { dragging, startDrag };
+}
+
+function Knob({
+	control,
+	onChange,
+	optionPips,
+	value,
+}: {
+	control: KnobControl;
+	onChange: (value: number) => void;
+	optionPips?: string[];
+	value: number;
+}) {
+	const dragValueRef = useRef(value);
+	const percent = (value - control.min) / Math.max(1, control.max - control.min);
+	const angle = -135 + percent * 270;
+	const { dragging, startDrag } = useRotaryDrag((Math.PI * 1.5) / Math.max(1, control.max - control.min), ticks => {
+		const nextValue = clamp(dragValueRef.current + ticks, control.min, control.max);
+		if (nextValue === dragValueRef.current) return;
+
+		dragValueRef.current = nextValue;
+		onChange(nextValue);
+	});
 
 	return (
 		<div className='flex flex-col items-center gap-1'>
@@ -573,7 +552,10 @@ function Knob({
 					event.preventDefault();
 					onChange(value + (event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1));
 				}}
-				onPointerDown={startDrag}
+				onPointerDown={event => {
+					dragValueRef.current = value;
+					startDrag(event, event.currentTarget);
+				}}
 				role='slider'
 				style={controlStyle(control.accent)}
 				type='button'
@@ -640,58 +622,11 @@ function CircularCrank({
 	turns: number;
 }) {
 	const crankRef = useRef<HTMLButtonElement | null>(null);
-	const dragRef = useRef<{ centerX: number; centerY: number; lastAngle: number; remainder: number } | null>(null);
-	const dragCleanupRef = useRef<(() => void) | null>(null);
-	const onTurnRef = useRef(onTurn);
+	const { startDrag } = useRotaryDrag(Math.PI / 6, onTurn);
 
-	useEffect(() => {
-		onTurnRef.current = onTurn;
-	}, [onTurn]);
-
-	useEffect(() => () => dragCleanupRef.current?.(), []);
-
-	function updateFromPointer(event: PointerEvent) {
-		const drag = dragRef.current;
-		if (!drag) return;
-
-		if (event.cancelable) event.preventDefault();
-
-		const nextAngle = angleFromCenter(drag.centerX, drag.centerY, event.clientX, event.clientY);
-		const nextRemainder = drag.remainder + normalizeAngleDelta(nextAngle - drag.lastAngle);
-		const tickRadians = Math.PI / 6;
-		const ticks = nextRemainder > 0 ? Math.floor(nextRemainder / tickRadians) : Math.ceil(nextRemainder / tickRadians);
-		drag.lastAngle = nextAngle;
-		drag.remainder = nextRemainder - ticks * tickRadians;
-		if (ticks !== 0) onTurnRef.current(ticks);
-	}
-
-	function finishDrag() {
-		dragRef.current = null;
-		dragCleanupRef.current = null;
-	}
-
-	function startDrag(event: ReactPointerEvent<HTMLSpanElement>) {
-		event.preventDefault();
+	function startCrank(event: ReactPointerEvent<HTMLSpanElement>) {
 		event.stopPropagation();
-		dragCleanupRef.current?.();
-
-		const rect = crankRef.current?.getBoundingClientRect();
-		if (!rect) return;
-
-		const centerX = rect.left + rect.width / 2;
-		const centerY = rect.top + rect.height / 2;
-		dragRef.current = {
-			centerX,
-			centerY,
-			lastAngle: angleFromCenter(centerX, centerY, event.clientX, event.clientY),
-			remainder: 0,
-		};
-
-		const cleanup = bindDocumentPointerDrag(updateFromPointer, finishDrag);
-		dragCleanupRef.current = () => {
-			cleanup();
-			finishDrag();
-		};
+		if (crankRef.current) startDrag(event, crankRef.current);
 	}
 
 	return (
@@ -709,7 +644,7 @@ function CircularCrank({
 				>
 					<span
 						className='absolute right-0 top-1/2 h-5 w-5 -translate-y-1/2 translate-x-1 cursor-grab rounded-full border-2 border-neutral-950 bg-red-500 shadow-[2px_2px_0_#171717,inset_1px_1px_0_rgba(255,255,255,0.42)] active:cursor-grabbing active:scale-110'
-						onPointerDown={startDrag}
+						onPointerDown={startCrank}
 					/>
 				</span>
 				<span className='absolute inset-[1.85rem] z-20 rounded-full border-2 border-neutral-950 bg-neutral-300 shadow-[inset_1px_1px_0_rgba(255,255,255,0.8)]' />
@@ -849,9 +784,7 @@ export default function CockpitScreen({ submit }: QuizScreenProps<CockpitScreenC
 	const popupIdRef = useRef(0);
 	const popupTimeoutsRef = useRef<number[]>([]);
 	const playSound = useCockpitSounds();
-	const { clearScoreAnimationTimeouts, displayScores, scoreEffects, scores, setAnimatedScores } = useAnimatedScores(
-		previousScoresRef.current,
-	);
+	const { displayScores, scoreEffects, scores, setAnimatedScores } = useAnimatedScores(previousScoresRef.current);
 
 	useEffect(() => {
 		const nextScores = cockpitScores(cockpit);
@@ -863,7 +796,6 @@ export default function CockpitScreen({ submit }: QuizScreenProps<CockpitScreenC
 	useEffect(
 		() => () => {
 			for (const timeout of popupTimeoutsRef.current) window.clearTimeout(timeout);
-			clearScoreAnimationTimeouts();
 		},
 		[],
 	);
@@ -1002,29 +934,22 @@ export default function CockpitScreen({ submit }: QuizScreenProps<CockpitScreenC
 					<Knob control={d2Control} onChange={value => updateKnob(d2Control, value)} value={d2} />
 				</div>
 
-				<div className='absolute bottom-3 left-2 flex gap-2'>
-					{sliderControls.slice(0, 2).map(control => (
-						<VerticalPuzzleSlider
-							control={control}
-							key={control.id}
-							onChange={value => updateSlider(control.id, value)}
-							role={cockpit.rules.sliderRoles[control.id] ?? 'base-color'}
-							value={sliderRawValue(cockpit, control.id)}
-						/>
-					))}
-				</div>
-
-				<div className='absolute bottom-3 right-2 flex gap-2'>
-					{sliderControls.slice(2).map(control => (
-						<VerticalPuzzleSlider
-							control={control}
-							key={control.id}
-							onChange={value => updateSlider(control.id, value)}
-							role={cockpit.rules.sliderRoles[control.id] ?? 'base-color'}
-							value={sliderRawValue(cockpit, control.id)}
-						/>
-					))}
-				</div>
+				{[
+					{ position: 'left-2', controls: sliderControls.slice(0, 2) },
+					{ position: 'right-2', controls: sliderControls.slice(2) },
+				].map(row => (
+					<div className={`absolute bottom-3 ${row.position} flex gap-2`} key={row.position}>
+						{row.controls.map(control => (
+							<VerticalPuzzleSlider
+								control={control}
+								key={control.id}
+								onChange={value => updateSlider(control.id, value)}
+								role={cockpit.rules.sliderRoles[control.id] ?? 'base-color'}
+								value={sliderRawValue(cockpit, control.id)}
+							/>
+						))}
+					</div>
+				))}
 
 				{finished ? (
 					<div className='absolute inset-0 z-40 flex items-center justify-center bg-neutral-950/45 p-4'>

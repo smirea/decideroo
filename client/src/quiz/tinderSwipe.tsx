@@ -1,8 +1,10 @@
 import { ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { decidingOptions } from '../../../shared/constants.ts';
+import type { ScreenResult } from '../../../shared/game.ts';
 import { Button } from '../components/Button.tsx';
-import { QuestionScoreList, type QuestionScoreItem } from './questionScoreList.tsx';
+import { shuffle } from '../utils/utils.ts';
+import { QuestionScoreList } from './questionScoreList.tsx';
 import { addOptionScore, ScoreChips } from './scoreHud.tsx';
 import {
 	emptyOptionPoints,
@@ -25,12 +27,6 @@ type TinderSwipeConfig = {
 	questions: readonly SwipeQuestion[];
 };
 
-type SwipeResult = {
-	title: string;
-	question: string;
-	points: OptionPoints;
-};
-
 type DragState = {
 	startX: number;
 	currentX: number;
@@ -41,19 +37,6 @@ const swipeThreshold = 96;
 const selectedQuestionCount = 10;
 const firstHalfQuestionCount = selectedQuestionCount / 2;
 const questionsPerOption = selectedQuestionCount / decidingOptions.length;
-
-function shuffle<TItem>(items: readonly TItem[]) {
-	const shuffled = [...items];
-
-	for (let index = shuffled.length - 1; index > 0; index--) {
-		const swapIndex = Math.floor(Math.random() * (index + 1));
-		const current = shuffled[index] as TItem;
-		shuffled[index] = shuffled[swapIndex] as TItem;
-		shuffled[swapIndex] = current;
-	}
-
-	return shuffled;
-}
 
 function selectSwipeQuestions(questions: readonly SwipeQuestion[]) {
 	const earlyQuestions: SwipeQuestion[] = [];
@@ -82,16 +65,10 @@ function TinderSwipeOverview({
 	scores,
 	submit,
 }: {
-	results: readonly SwipeResult[];
+	results: readonly ScreenResult[];
 	scores: OptionPoints;
 	submit: SubmitScore;
 }) {
-	const items: QuestionScoreItem[] = results.map(result => ({
-		title: result.title,
-		content: result.question,
-		points: result.points,
-	}));
-
 	return (
 		<div className='flex h-full min-h-0 w-full items-center justify-center px-2 py-3'>
 			<section className='flex max-h-full min-h-0 w-[calc(100%-1rem)] flex-col gap-4 overflow-hidden rounded-lg border-2 border-neutral-950 bg-white p-4 text-neutral-950 shadow-[6px_6px_0_#171717]'>
@@ -102,22 +79,9 @@ function TinderSwipeOverview({
 
 				<ScoreChips scores={scores} />
 
-				<QuestionScoreList className='min-h-0 flex-1 space-y-2 overflow-y-auto pr-1' items={items} />
+				<QuestionScoreList className='min-h-0 flex-1 space-y-2 overflow-y-auto pr-1' items={results} />
 
-				<Button
-					className='mt-auto'
-					onClick={() =>
-						submit(
-							scores,
-							results.map(result => ({
-								title: result.title,
-								content: result.question,
-								points: result.points,
-							})),
-						)
-					}
-					theme='endAction'
-				>
+				<Button className='mt-auto' onClick={() => submit(scores, [...results])} theme='endAction'>
 					It's what I really think
 				</Button>
 			</section>
@@ -130,7 +94,7 @@ function TinderSwipeScreen({ config, previewScore, submit }: QuizScreenProps<Tin
 	const [questions] = useState(() => selectSwipeQuestions(config.questions));
 	const [questionIndex, setQuestionIndex] = useState(0);
 	const [leaving, setLeaving] = useState<'yes' | 'no' | null>(null);
-	const [results, setResults] = useState<SwipeResult[]>([]);
+	const [results, setResults] = useState<ScreenResult[]>([]);
 	const [scores, setScores] = useState<OptionPoints>(() => emptyOptionPoints());
 	const [finished, setFinished] = useState(false);
 	const question = questions[questionIndex] ?? questions[0];
@@ -159,7 +123,7 @@ function TinderSwipeScreen({ config, previewScore, submit }: QuizScreenProps<Tin
 		const points = (answer === 'yes' ? 2 : -2) * (question.late ? 2 : 1);
 		const resultPoints = pointsForOption(question.optionName, points);
 		const nextScores = addOptionScore(scores, question.optionName, points).scores;
-		const nextResults = [...results, { title: question.title, question: question.question, points: resultPoints }];
+		const nextResults = [...results, { title: question.title, content: question.question, points: resultPoints }];
 		const isLastQuestion = questionIndex >= questions.length - 1;
 
 		setLeaving(answer);

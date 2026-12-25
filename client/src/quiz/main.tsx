@@ -12,9 +12,10 @@ import {
 } from 'react';
 import { Button } from '../components/Button.tsx';
 import { useGameServer } from '../hooks/useGameServerver.ts';
-import { LS } from '../utils/utils.ts';
+import { clamp, LS, type StoredSoundChoice } from '../utils/utils.ts';
 import { decidingOptions } from '../../../shared/constants.ts';
-import { QuestionScoreList } from './questionScoreList.tsx';
+import { nonZeroOptions, optionPoint, QuestionScoreChips, QuestionScoreList } from './questionScoreList.tsx';
+import { ScoreChips } from './scoreHud.tsx';
 import {
 	emptyOptionPoints,
 	scoreInputToPoints,
@@ -61,11 +62,6 @@ declare global {
 
 type SoundChoice = 'yes' | 'no';
 
-type StoredSoundChoice = {
-	choice: SoundChoice;
-	at: number;
-};
-
 type PointerTarget = {
 	clientX: number;
 	clientY: number;
@@ -89,10 +85,6 @@ type GroupScoreRow = {
 	kind: 'screen' | 'single' | 'summary';
 	pointsByPlayer: Record<string, OptionPoints>;
 };
-
-function clamp(value: number, min: number, max: number) {
-	return Math.min(max, Math.max(min, value));
-}
 
 function screenTitle(screen: unknown, index: number) {
 	if (typeof screen !== 'object' || screen === null) return `Screen ${index + 1}`;
@@ -311,14 +303,6 @@ function DiscoLogo() {
 	);
 }
 
-function optionPoint(points: OptionPoints, optionName: string) {
-	return points[optionName] ?? 0;
-}
-
-function nonZeroOptions(points: OptionPoints) {
-	return decidingOptions.filter(option => optionPoint(points, option.name) !== 0);
-}
-
 function winningOption(points: OptionPoints) {
 	return decidingOptions.reduce((winner, option) =>
 		optionPoint(points, option.name) > optionPoint(points, winner.name) ? option : winner,
@@ -510,24 +494,6 @@ function PointsBreakdown({ points }: { points: OptionPoints }) {
 	);
 }
 
-function ScreenPointChips({ points }: { points: OptionPoints }) {
-	const options = nonZeroOptions(points);
-
-	return (
-		<div className='flex gap-1'>
-			{options.map(option => (
-				<span
-					className='min-w-7 rounded border border-neutral-950 px-1.5 py-0.5 text-center font-black text-neutral-950'
-					key={option.name}
-					style={{ backgroundColor: option.color }}
-				>
-					{optionPoint(points, option.name)}
-				</span>
-			))}
-		</div>
-	);
-}
-
 function ProgressBar({ progress }: { progress: number }) {
 	return (
 		<div
@@ -586,23 +552,6 @@ function TableScoreChips({ points }: { points: OptionPoints | null }) {
 				>
 					{optionPoint(points, option.name)}
 				</span>
-			))}
-		</div>
-	);
-}
-
-function TallyCards({ points }: { points: OptionPoints }) {
-	return (
-		<div className='grid shrink-0 grid-cols-2 gap-2'>
-			{decidingOptions.map(option => (
-				<div
-					className='rounded-lg border-2 border-neutral-950 p-2 text-neutral-950 shadow-[3px_3px_0_#171717]'
-					key={option.name}
-					style={{ backgroundColor: option.color }}
-				>
-					<p className='truncate text-xs font-black uppercase'>{option.name}</p>
-					<p className='text-2xl font-black leading-none'>{optionPoint(points, option.name)}</p>
-				</div>
 			))}
 		</div>
 	);
@@ -770,7 +719,7 @@ function GroupTallyTable({ players, rows }: { players: readonly GamePlayer[]; ro
 					</tbody>
 				</table>
 			</div>
-			<TallyCards points={tallies} />
+			<ScoreChips compact scores={tallies} />
 		</section>
 	);
 }
@@ -1021,12 +970,8 @@ export function QuizPage({ quizSet = quizzes, skipIntro = false }: QuizPageProps
 		audio.src = themeSongUrl(initialThemeSong);
 		audio.dataset.themeSongIndex = String(themeSongIndexRef.current);
 		audio.preload = 'auto';
-		audio.hidden = true;
-		audio.setAttribute('aria-hidden', 'true');
 		versusAudio.src = versusSoundUrl;
 		versusAudio.preload = 'auto';
-		versusAudio.hidden = true;
-		versusAudio.setAttribute('aria-hidden', 'true');
 		const markThemeSongPlaying = () => {
 			const themeSong = themeSongs[themeSongIndexRef.current];
 
@@ -1457,7 +1402,7 @@ export function QuizPage({ quizSet = quizzes, skipIntro = false }: QuizPageProps
 								<div className='rounded-lg border border-neutral-200 bg-neutral-50 p-3' key={result.id}>
 									<div className='grid grid-cols-[1fr_auto] items-center gap-3'>
 										<h3 className='font-black'>{result.title}</h3>
-										{result.screens.length === 1 ? <ScreenPointChips points={result.points} /> : null}
+										{result.screens.length === 1 ? <QuestionScoreChips points={result.points} /> : null}
 									</div>
 									{result.screens.length > 1 ? (
 										<QuestionScoreList className='mt-3 space-y-2' items={result.screens} />

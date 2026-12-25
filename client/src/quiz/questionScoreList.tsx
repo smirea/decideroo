@@ -1,22 +1,17 @@
 import { useState } from 'react';
 import { decidingOptions } from '../../../shared/constants.ts';
+import type { ScreenResult } from '../../../shared/game.ts';
 import type { OptionPoints } from './quizScreen.tsx';
 
-export type QuestionScoreItem = {
-	title: string;
-	content?: string;
-	points: OptionPoints;
-};
-
-function optionPoint(points: OptionPoints, optionName: string) {
+export function optionPoint(points: OptionPoints, optionName: string) {
 	return points[optionName] ?? 0;
 }
 
-function nonZeroOptions(points: OptionPoints) {
+export function nonZeroOptions(points: OptionPoints) {
 	return decidingOptions.filter(option => optionPoint(points, option.name) !== 0);
 }
 
-function QuestionScoreChips({ points }: { points: OptionPoints }) {
+export function QuestionScoreChips({ points }: { points: OptionPoints }) {
 	return (
 		<div className='flex shrink-0 gap-1'>
 			{nonZeroOptions(points).map(option => (
@@ -37,7 +32,7 @@ export function QuestionScoreList({
 	items,
 }: {
 	className?: string;
-	items: readonly QuestionScoreItem[];
+	items: readonly ScreenResult[];
 }) {
 	const [openItems, setOpenItems] = useState<Record<number, boolean>>({});
 

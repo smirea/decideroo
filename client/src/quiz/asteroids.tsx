@@ -4,6 +4,7 @@ import { Button } from '../components/Button.tsx';
 import { decidingOptions } from '../../../shared/constants.ts';
 import { emptyOptionPoints, quizScreen, type OptionPoints, type QuizScreenProps } from './quizScreen.tsx';
 import { addOptionScore, CompactScoreHud, ScoreChips, type ScoreDelta, useAnimatedScores } from './scoreHud.tsx';
+import { clamp } from '../utils/utils.ts';
 
 type AsteroidsScreenConfig = {
 	title: string;
@@ -79,10 +80,6 @@ const shipSteering = 13;
 const bulletSpeed = 4.1;
 const shootSoundUrl = '/sfx/asteroids-shoot.ogg';
 const breakSoundUrl = '/sfx/asteroids-break.ogg';
-
-function clamp(value: number, min: number, max: number) {
-	return Math.max(min, Math.min(max, value));
-}
 
 function randomBetween(min: number, max: number) {
 	return min + Math.random() * (max - min);
@@ -280,13 +277,11 @@ function readPointerWorldPoint(event: React.PointerEvent<HTMLDivElement>, camera
 }
 
 function AsteroidsField({
-	finished,
 	onFinished,
 	onRemainingChange,
 	onScoresChange,
 	onShipHit,
 }: {
-	finished: boolean;
 	onFinished: (scores: OptionPoints) => void;
 	onRemainingChange: (seconds: number) => void;
 	onScoresChange: (scores: OptionPoints, delta?: ScoreDelta) => void;
@@ -303,12 +298,8 @@ function AsteroidsField({
 	const shipPartsRef = useRef<ShipParts | null>(null);
 	const shipStateRef = useRef<ShipState | null>(null);
 	const boundsRef = useRef<Bounds>({ width: 4, height: 5 });
-	const finishedRef = useRef(finished);
+	const finishedRef = useRef(false);
 	const scoresRef = useRef<OptionPoints>(emptyOptionPoints());
-
-	useEffect(() => {
-		finishedRef.current = finished;
-	}, [finished]);
 
 	useEffect(() => {
 		onFinishedRef.current = onFinished;
@@ -765,13 +756,7 @@ function AsteroidsField({
 			if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
 			shootSound.dispose();
 			breakSound.dispose();
-			scene.traverse(child => {
-				const mesh = child as THREE.Mesh;
-				mesh.geometry?.dispose();
-
-				const material = mesh.material;
-				if (material) disposeMaterial(material);
-			});
+			disposeObject(scene);
 			renderer.dispose();
 			if (renderer.domElement.parentElement === hostElement) hostElement.removeChild(renderer.domElement);
 			cameraRef.current = null;
@@ -849,7 +834,6 @@ export default function AsteroidsScreen({ submit }: QuizScreenProps<AsteroidsScr
 	useEffect(
 		() => () => {
 			if (flashTimeoutRef.current) window.clearTimeout(flashTimeoutRef.current);
-			clearScoreAnimationTimeouts();
 		},
 		[],
 	);
@@ -868,7 +852,6 @@ export default function AsteroidsScreen({ submit }: QuizScreenProps<AsteroidsScr
 		<div className='flex h-full min-h-0 flex-col gap-3 px-2 py-3'>
 			<div className='relative min-h-0 flex-1'>
 				<AsteroidsField
-					finished={finished}
 					onFinished={nextScores => {
 						clearScoreAnimationTimeouts(true);
 						setAnimatedScores(nextScores);
